@@ -6,6 +6,8 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "overrides/**"
+      - "justfile"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -19,7 +21,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  docs-validation:
+    uses: modern-python/.github/.github/workflows/validate-docs.yml@main
+
   build:
+    needs: docs-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

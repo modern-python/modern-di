@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block extrahead %}
   {{ super() }}
-  {% set base = config.site_url if config.site_url.endswith('/') else config.site_url ~ '/' %}
+  {% set base = config.site_url if config.site_url[-1:] == '/' else config.site_url ~ '/' %}
   {% set card = base ~ 'assets/social-card.png' %}
   {%- set is_home = nav.homepage and page.url == nav.homepage.url %}
   {% set title = (page.title ~ ' · ' ~ config.site_name) if (page.title and not is_home) else config.site_name %}
