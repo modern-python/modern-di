@@ -64,7 +64,11 @@ jobs:
       - run: uv python pin 3.11
       - run: just test-docs-integrations
 
+  docs-validation:
+    uses: modern-python/.github/.github/workflows/validate-docs.yml@main
+
   docs:
+    needs: docs-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

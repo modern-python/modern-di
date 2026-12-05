@@ -91,6 +91,7 @@ nav:
 
 theme:
   name: material
+  variant: classic
   custom_dir: overrides
   logo: assets/mark.svg
   favicon: assets/favicon.svg

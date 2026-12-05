@@ -91,4 +91,4 @@ publish:
 
 # Build the docs site, failing on broken links / nav warnings; CI runs this on every PR.
 docs-build:
-    uvx --with-requirements docs/requirements.txt mkdocs build --strict
+    uvx --from zensical==0.1.5 zensical build --strict
