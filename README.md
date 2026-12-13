@@ -46,6 +46,10 @@ long as its scope lives, and runs its teardown when that scope closes.
   Litestar, Starlette, taskiq and Typer, plus `modern-di-pytest`, which turns dependencies into
   pytest fixtures.
 
+<p align="center">
+  <img src="docs/assets/modern-di-sticker.png" alt="modern-di sticker" width="240">
+</p>
+
 ## Install
 
 ```bash
