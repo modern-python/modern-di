@@ -62,7 +62,7 @@ not ban the English words: an example class may be a `UserService`, and an appli
 
 ## Code samples run
 
-`just test-docs` runs every `python` block in the site, page by page, with each page's blocks
+`just test-docs` runs every `python` block in the README and site, page by page, with each page's blocks
 sharing one namespace in order. `conftest.py` excludes the version migration pages and the
 dependency-injector migration. The that-depends migration runs with the other docs examples.
 The framework pages under

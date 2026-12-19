@@ -6,6 +6,75 @@
   </picture>
 </p>
 
+Type-based dependency injection for Python 3.11+. Declare your providers, and modern-di wires
+constructor arguments, manages cached instances and runs their finalizers when their scopes close.
+
+## Quickstart
+
+In a new directory, run:
+
+```bash
+uv init
+uv add modern-di
+```
+
+If you already have a project, run only `uv add modern-di`, or install with
+`pip install modern-di` in your Python environment.
+
+Save as `example.py`:
+
+```python
+from dataclasses import dataclass
+
+from modern_di import Container, Group, providers
+
+
+@dataclass
+class Settings:
+    app_name: str = "catalog"
+
+
+@dataclass
+class Report:
+    settings: Settings
+
+
+class Dependencies(Group):
+    settings = providers.Factory(Settings, cache=True)
+    report = providers.Factory(Report)
+
+
+with Container(groups=[Dependencies]) as container:
+    container.validate()
+    report = container.resolve(Report)
+    assert report.settings is container.resolve(Settings)
+    assert report is not container.resolve(Report)
+    print(report.settings.app_name)
+```
+
+Run it with `uv run python example.py` (or `python example.py`). You should see:
+
+```text
+catalog
+```
+
+`Report` receives `Settings` through its type annotation. The settings are cached for the root
+container's lifetime, while each resolution constructs a new report. `validate()` checks the
+dependency graph before resolving it.
+
+## Learn more
+
+- [Quickstart](https://modern-di.modern-python.org/): request scopes, lifecycle and testing.
+- [FastAPI](https://modern-di.modern-python.org/integrations/fastapi/), [Litestar](https://modern-di.modern-python.org/integrations/litestar/) and [FastStream](https://modern-di.modern-python.org/integrations/faststream/): framework integrations.
+- [Design decisions](https://modern-di.modern-python.org/introduction/design-decisions/): synchronous resolution, async finalizers and the design trade-offs.
+- [Migration from that-depends](https://modern-di.modern-python.org/migration/from-that-depends/) and [dependency-injector](https://modern-di.modern-python.org/migration/from-dependency-injector/).
+
+Usage examples: [FastAPI template](https://github.com/modern-python/fastapi-sqlalchemy-template) and [Litestar template](https://github.com/modern-python/litestar-sqlalchemy-template).
+
+## Packages
+
+Each integration is installed separately.
+
 [![GitHub stars](https://img.shields.io/github/stars/modern-python/modern-di)](https://github.com/modern-python/modern-di/stargazers)
 [![Context7](https://img.shields.io/badge/Context7-docs-blue)](https://context7.com/modern-python/modern-di)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -30,66 +99,9 @@
 | [modern-di-taskiq](https://github.com/modern-python/modern-di-taskiq)         | [![Supported versions](https://img.shields.io/pypi/pyversions/modern-di-taskiq.svg)](https://pypi.python.org/pypi/modern-di-taskiq) [![downloads](https://static.pepy.tech/badge/modern-di-taskiq/month)](https://pepy.tech/projects/modern-di-taskiq)                 |
 | [modern-di-typer](https://github.com/modern-python/modern-di-typer)           | [![Supported versions](https://img.shields.io/pypi/pyversions/modern-di-typer.svg)](https://pypi.python.org/pypi/modern-di-typer) [![downloads](https://static.pepy.tech/badge/modern-di-typer/month)](https://pepy.tech/projects/modern-di-typer)                     |
 
-`modern-di` is a dependency injection container for Python 3.11+. You declare how each object is
-built, and the container builds it, fills its constructor from type annotations, keeps it for as
-long as its scope lives, and runs its teardown when that scope closes.
-
-- Constructor parameters are matched by type, and you can pass explicit arguments where a type is
-  ambiguous.
-- Scopes (APP, REQUEST and finer ones) decide how long a cached object lives, and finalizers close
-  it when its scope ends.
-- `container.validate()` finds cycles and scope errors at startup instead of on the first request.
-- One override replaces a dependency for the whole container tree, so HTTP handlers, workers and
-  direct unit tests all see the same fake.
-- Typed end to end, with no type-checker plugin.
-- Integrations for aiogram, aiohttp, arq, Celery, FastAPI, FastMCP, FastStream, Flask, gRPC,
-  Litestar, Starlette, taskiq and Typer, plus `modern-di-pytest`, which turns dependencies into
-  pytest fixtures.
-
 <p align="center">
   <img src="docs/assets/modern-di-sticker.png" alt="modern-di sticker" width="240">
 </p>
-
-## Install
-
-```bash
-uv add modern-di      # or: pip install modern-di
-```
-
-## Quick start
-
-```python
-import dataclasses
-from modern_di import Container, Group, Scope, providers
-
-
-@dataclasses.dataclass(kw_only=True, slots=True, frozen=True)
-class Settings:
-    database_url: str = "postgresql+asyncpg://localhost/app"
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
-class UserRepository:
-    settings: Settings  # auto-injected by type
-
-
-class Dependencies(Group):
-    settings = providers.Factory(Settings, scope=Scope.APP)
-    user_repository = providers.Factory(UserRepository, scope=Scope.REQUEST)
-
-
-with Container(groups=[Dependencies]) as container:
-    with container.build_child_container(scope=Scope.REQUEST) as request:
-        repo = request.resolve(UserRepository)
-        print(repo.settings.database_url)
-```
-
-See the [documentation](https://modern-di.modern-python.org) for scopes, lifecycles, finalizers, and framework integrations. `modern-di` is deliberately conservative; see [Design decisions](https://modern-di.modern-python.org/introduction/design-decisions/) for what it leaves out on purpose, including auto-binding, in-package integrations, and graph rendering.
-
-Usage examples:
-
-- with Litestar: [litestar-sqlalchemy-template](https://github.com/modern-python/litestar-sqlalchemy-template)
-- with FastAPI: [fastapi-sqlalchemy-template](https://github.com/modern-python/fastapi-sqlalchemy-template)
 
 ## Links
 

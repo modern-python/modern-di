@@ -10,6 +10,8 @@ shutdown.
 
 ## Installation
 
+If you are using uv in a new directory, run `uv init` first.
+
 === "uv"
 
     ```bash
@@ -29,6 +31,8 @@ shutdown.
     ```
 
 ## Usage
+
+Save this complete example as `app.py`.
 
 ```python
 import dataclasses
@@ -69,6 +73,28 @@ async def get_report(
 ) -> dict[str, str]:
     return report.as_dict()
 ```
+
+Start the application with Uvicorn:
+
+```bash
+uv run --with uvicorn uvicorn app:app
+```
+
+If you use pip, install `uvicorn` in your environment and run `uvicorn app:app`.
+
+From another terminal:
+
+```bash
+curl http://127.0.0.1:8000/report
+```
+
+You should see:
+
+```json
+{"service": "catalog"}
+```
+
+Stop the server with Ctrl+C.
 
 <!-- invisible-code-block: python
 import warnings

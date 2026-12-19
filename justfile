@@ -38,10 +38,10 @@ test *args:
 test-race *args:
     uv run --no-sync pytest -m thread_race {{ args }}
 
-# Run the python code blocks in docs/ as tests (Sybil, wired in conftest.py). Kept out of
+# Run the Python code blocks in README.md and docs/ as tests. Kept out of
 # test-ci so doc examples never count toward library coverage. Passes args through.
 test-docs *args:
-    uv run --no-sync pytest docs {{ args }}
+    uv run --no-sync pytest README.md docs {{ args }}
 
 # Packages the docs import that no modern-di-<page> package depends on.
 docs_integration_extras := "faststream[kafka,nats] flask[async] aiogram-dialog sqlalchemy[asyncio] asyncpg redis pydantic-ai-slim[openai] that-depends==4.4.0"
@@ -60,7 +60,7 @@ test-docs-integrations *args:
     uv pip install --quiet --python "$dir/venv" --overrides "$dir/overrides.txt" \
         --editable . pytest pytest-asyncio sybil {{ docs_integration_extras }} $packages
     uv pip list --python "$dir/venv" | grep '^modern-di'
-    "$dir/venv/bin/python" -m pytest docs --docs-integrations {{ args }}
+    "$dir/venv/bin/python" -m pytest README.md docs --docs-integrations {{ args }}
 
 # The gated full run: 100% line and branch coverage of modern_di required. CI runs this.
 test-ci:

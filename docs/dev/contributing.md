@@ -35,7 +35,7 @@ Run all tests with `just test`. Run a subset with `just test <PATH> -k <NAME>`.
 
 The site is built from `docs/` with MkDocs. Before you open a pull request that touches it:
 
-- `just test-docs` runs every Python block under `docs/` as a test, with Sybil. The framework
+- `just test-docs` runs every Python block in `README.md` and under `docs/` as a test, with Sybil. The framework
   pages under `docs/integrations/` are skipped there.
 - `just test-docs-integrations` runs every page, the framework pages included, with each
   integration's latest release installed. It builds a throwaway virtualenv.
