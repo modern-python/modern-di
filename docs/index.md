@@ -7,229 +7,135 @@
 
 </div>
 
-`modern-di` is a dependency injection container for Python 3.11+. You declare how each object is
-built, and the container builds it, fills its constructor from type annotations, keeps it for as
-long as its scope lives, and runs its teardown when that scope closes.
-
-- Constructor parameters are matched by type, and you can pass explicit arguments where a type is
-  ambiguous.
-- Scopes (APP, REQUEST and finer ones) decide how long a cached object lives, and finalizers close
-  it when its scope ends.
-- `container.validate()` finds cycles and scope errors at startup instead of on the first request.
-- One override replaces a dependency for the whole container tree, so HTTP handlers, workers and
-  direct unit tests all see the same fake.
-- Typed end to end, with no type-checker plugin.
-- Integrations for aiogram, aiohttp, arq, Celery, FastAPI, FastMCP, FastStream, Flask, gRPC,
-  Litestar, Starlette, taskiq and Typer, plus `modern-di-pytest`, which turns dependencies into
-  pytest fixtures.
-
-[About DI](introduction/about-di.md) explains dependency injection from scratch, and
-[modern-di vs other libraries](introduction/comparison.md) covers when you need a container and how
-modern-di differs from Dishka, dependency-injector and the rest. For complete services, see the [FastAPI](https://github.com/modern-python/fastapi-sqlalchemy-template) and
-[Litestar](https://github.com/modern-python/litestar-sqlalchemy-template) templates.
+Type-based dependency injection for Python 3.11+. Declare your providers, and modern-di wires
+constructor arguments, manages cached instances and runs their finalizers when their scopes close.
 
 ## 1. Install
 
-=== "uv"
+In a new directory, run:
 
-    ```bash
-    uv add modern-di
-    ```
+```bash
+uv init
+uv add modern-di
+```
 
-=== "pip"
-
-    ```bash
-    pip install modern-di
-    ```
-
-=== "poetry"
-
-    ```bash
-    poetry add modern-di
-    ```
-
-Each framework integration is a separate package named `modern-di-<framework>`, such as
-`modern-di-fastapi`. `modern-di-pytest` turns dependencies into pytest fixtures.
+If you already have a project, run only `uv add modern-di`, or install with
+`pip install modern-di` in your Python environment.
 
 ## 2. Resolve a dependency
 
-A `Group` lists your providers, and `Container.resolve` builds a value by its type.
+Save as `example.py`:
 
 ```python
-import dataclasses
+from dataclasses import dataclass
 
 from modern_di import Container, Group, providers
 
 
-@dataclasses.dataclass(kw_only=True, slots=True, frozen=True)
+@dataclass
 class Settings:
-    api_url: str = "https://api.example.com"
+    app_name: str = "catalog"
+
+
+@dataclass
+class Report:
+    settings: Settings
 
 
 class Dependencies(Group):
-    settings = providers.Factory(Settings)
+    settings = providers.Factory(Settings, cache=True)
+    report = providers.Factory(Report)
 
 
-container = Container(groups=[Dependencies])
-container.validate()
-settings = container.resolve(Settings)
-assert settings.api_url == "https://api.example.com"
+with Container(groups=[Dependencies]) as container:
+    container.validate()
+    report = container.resolve(Report)
+    assert report.settings is container.resolve(Settings)
+    assert report is not container.resolve(Report)
+    print(report.settings.app_name)
 ```
 
-A provider without `scope=` is APP-scoped: it lives as long as the root container. Without `cache=`,
-`Factory` calls `Settings` again on every resolve.
+Run it with `uv run python example.py` (or `python example.py`). You should see:
+
+```text
+catalog
+```
+
+`Report` receives `Settings` through its type annotation. The settings are cached for the root
+container's lifetime, while each resolution constructs a new report. `validate()` checks the
+dependency graph before resolving it.
+
+A `Group` declares providers, and a `Container` resolves values by type.
+Use explicit [factory arguments](providers/factories.md#kwargs) when several providers could
+satisfy the same type. See [Resolving dependencies](introduction/resolving.md) for the wiring rules.
 
 ## 3. Create once, close at shutdown
 
-`cache=True` keeps the first instance and returns it on every later resolve. To close the instance
-when the container closes, pass `CacheSettings` with a `finalizer` instead.
+Scopes and caching are separate. A factory with `cache=True` creates one instance per container at
+its scope; uncached factories create a new instance on every resolve. Add
+`CacheSettings(finalizer=...)` to run a cleanup function when the owning container closes.
 
-```python
-import dataclasses
-
-from modern_di import Container, Group, providers
-
-
-@dataclasses.dataclass(kw_only=True, slots=True, frozen=True)
-class Settings:
-    api_url: str = "https://api.example.com"
-
-
-class HttpClient:
-    def __init__(self, settings: Settings) -> None:
-        self.base_url = settings.api_url
-        self.closed = False
-
-    def close(self) -> None:
-        self.closed = True
-
-
-class Dependencies(Group):
-    settings = providers.Factory(Settings, cache=True)
-    http_client = providers.Factory(HttpClient, cache=providers.CacheSettings(finalizer=HttpClient.close))
-
-
-with Container(groups=[Dependencies]) as container:
-    container.validate()
-    client = container.resolve(HttpClient)
-    assert container.resolve(HttpClient) is client
-
-assert client.closed
-```
-
-`HttpClient` gets its `settings` argument by type, with no wiring code. The `with` block closes the
-container on exit, which runs the finalizer. Finalizers may be async; then use `async with`. See
-[Lifecycle](providers/lifecycle.md).
+Resolution is synchronous even in async applications. A creator that needs an `await` belongs in
+the application's lifespan. For async finalizers, close the container with `async with`.
+See [Lifecycle](providers/lifecycle.md) and [Async resources via lifespan](recipes/async-lifespan.md).
 
 ## 4. Add a request scope
 
-Some objects should live for one request. Give their provider `scope=Scope.REQUEST`, then resolve
-them from a child container built for that request.
+Continue the example above in the same file, using a second group with a request-scoped report.
+A cached REQUEST provider is shared within one request
+and recreated for the next. APP-scoped settings are shared between them.
 
 ```python
-import dataclasses
-
-from modern_di import Container, Group, Scope, providers
+from modern_di import Scope
 
 
-@dataclasses.dataclass(kw_only=True, slots=True, frozen=True)
-class Settings:
-    api_url: str = "https://api.example.com"
-
-
-class HttpClient:
-    def __init__(self, settings: Settings) -> None:
-        self.base_url = settings.api_url
-        self.closed = False
-
-    def close(self) -> None:
-        self.closed = True
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
-class UserRepository:
-    client: HttpClient
-
-    def find(self, user_id: int) -> dict[str, object]:
-        return {"id": user_id, "source": self.client.base_url}
-
-
-class Dependencies(Group):
+class ScopedDependencies(Group):
     settings = providers.Factory(Settings, cache=True)
-    http_client = providers.Factory(HttpClient, cache=providers.CacheSettings(finalizer=HttpClient.close))
-    user_repository = providers.Factory(UserRepository, scope=Scope.REQUEST)
+    report = providers.Factory(Report, scope=Scope.REQUEST, cache=True)
 
 
-with Container(groups=[Dependencies]) as container:
+with Container(groups=[ScopedDependencies]) as container:
     container.validate()
-    with container.build_child_container(scope=Scope.REQUEST) as request_container:
-        repository = request_container.resolve(UserRepository)
-        assert repository.client is container.resolve(HttpClient)
+    with container.build_child_container(scope=Scope.REQUEST) as first:
+        first_report = first.resolve(Report)
+        assert first_report is first.resolve(Report)
+
+    with container.build_child_container(scope=Scope.REQUEST) as second:
+        second_report = second.resolve(Report)
+        assert second_report is not first_report
+        assert second_report.settings is first_report.settings
 ```
 
-The request container builds `UserRepository` and reaches up to the root for the shared
-`HttpClient`. Resolving `UserRepository` from the root container raises `ScopeNotInitializedError`,
-because the root has no REQUEST scope; see
-[Which container resolves](introduction/resolving.md#which-container-resolves). Values that exist
-only at request time, such as the incoming request object, come in through a
-[`ContextProvider`](providers/context.md).
+See [Scopes](providers/scopes.md) for scope ordering, context and framework-managed child containers.
 
 ## 5. Use it in a framework
 
-An integration builds the request container for each request and closes it afterward. With
-FastAPI, install `modern-di-fastapi` and reuse the `Dependencies` group from step 4:
+Framework integrations create a child container for each request or message and close it afterward.
+Install the package for your framework and follow its guide.
 
-```python
-import typing
-
-import fastapi
-import modern_di_fastapi
-from modern_di import Container
-
-
-app = fastapi.FastAPI()
-container = Container(groups=[Dependencies])
-modern_di_fastapi.setup_di(app, container)
-container.validate()
-
-
-@app.get("/users/{user_id}")
-async def get_user(
-    user_id: int,
-    repository: typing.Annotated[UserRepository, modern_di_fastapi.FromDI(UserRepository)],
-) -> dict[str, object]:
-    return repository.find(user_id)
-```
-
-`setup_di` also closes the root container at shutdown, which runs the `HttpClient` finalizer. Most
-other integrations do the same, but Flask, gRPC and Typer leave the root container for you to close;
-see [Per-scope finalization](providers/lifecycle.md#per-scope-finalization). Each integration has its
-own page under Integrations, starting with [FastAPI](integrations/fastapi.md).
+- Web: [FastAPI](integrations/fastapi.md), [Litestar](integrations/litestar.md), [Starlette](integrations/starlette.md), [aiohttp](integrations/aiohttp.md), [Flask](integrations/flask.md).
+- Tasks and events: [FastStream](integrations/faststream.md), [Celery](integrations/celery.md), [taskiq](integrations/taskiq.md), [arq](integrations/arq.md).
+- Other: [aiogram](integrations/aiogram.md), [FastMCP](integrations/fastmcp.md), [gRPC](integrations/grpc.md), [Typer](integrations/typer.md).
 
 ## 6. Override in tests
 
-`container.override` replaces what a provider resolves to across the whole container tree. Used as
-a context manager, it restores the original on exit.
+The container supports temporary overrides across its whole scope tree. Continue the first example
+by replacing its settings for a test.
 
 ```python
-fake_client = HttpClient(settings=Settings(api_url="http://test"))
-
 with Container(groups=[Dependencies]) as container:
-    with container.override(Dependencies.http_client, fake_client):
-        with container.build_child_container(scope=Scope.REQUEST) as request_container:
-            assert request_container.resolve(UserRepository).client is fake_client
+    with container.override(Dependencies.settings, Settings(app_name="test")):
+        assert container.resolve(Report).settings.app_name == "test"
+    assert container.resolve(Report).settings.app_name == "catalog"
 ```
 
-The override reaches every request container, including the ones an integration builds, so the
-FastAPI route above would see the fake too. See [Testing with overrides](recipes/testing-overrides.md).
+See [Testing with overrides](recipes/testing-overrides.md) or use the [pytest integration](integrations/pytest.md)
+to turn providers into fixtures.
 
 ## Where to next
 
-- [Resolving dependencies](introduction/resolving.md): how parameters are matched by type, and what
-  happens when they can't be.
-- [Scopes](providers/scopes.md): the full scope model, from APP down to STEP.
-- [Factories](providers/factories.md): every `Factory` option.
-- [Lifecycle](providers/lifecycle.md): finalizers, async teardown and validation.
-- [Recipes](recipes/sqlalchemy.md): async SQLAlchemy, lifespan-managed resources and more.
-- [Good and bad practices](recipes/good-and-bad-practices.md): common mistakes and how modern-di
-  catches each one.
+- New to dependency injection? [What dependency injection is](introduction/about-di.md).
+- Moving from another framework? [that-depends](migration/from-that-depends.md) or [dependency-injector](migration/from-dependency-injector.md).
+- Working with databases? [Async SQLAlchemy](recipes/sqlalchemy.md).
+- Stuck on a resolution error? [Provider not registered](troubleshooting/missing-provider.md), [Duplicate provider type](troubleshooting/duplicate-type-error.md), or [Invalid scope dependency](troubleshooting/scope-chain.md).
+- Evaluating modern-di? [Comparison](introduction/comparison.md) and [Design decisions](introduction/design-decisions.md).

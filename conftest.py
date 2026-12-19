@@ -1,4 +1,4 @@
-"""Runs the ```python blocks under docs/ as tests (`just test-docs`).
+"""Runs the ```python blocks in README.md and docs/ as tests (`just test-docs`).
 
 Blocks on one page share a namespace, in page order. A block that is not meant to run carries
 `<!-- skip: next "reason" -->` above its fence; hidden setup goes in `<!-- invisible-code-block: python -->`.
@@ -39,10 +39,10 @@ _UNINSTALLED_PACKAGES = frozenset(
 )
 
 _EXCLUDED_PAGES = (
-    "adr/*",
-    "agents/*",
-    "migration/to-*.md",
-    "migration/from-dependency-injector.md",
+    "docs/adr/*",
+    "docs/agents/*",
+    "docs/migration/to-*.md",
+    "docs/migration/from-dependency-injector.md",
 )
 
 _FRAMEWORK_INDEPENDENT_INTEGRATION_PAGES = frozenset({"writing-integrations.md"})
@@ -111,7 +111,7 @@ _collect_docs = Sybil(
         ClearNamespaceParser(),
         _parse_raises,
     ],
-    path="docs",
+    path=".",
     patterns=["*.md"],
     excludes=_EXCLUDED_PAGES,
 ).pytest()
@@ -130,6 +130,9 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_collect_file(file_path: pathlib.Path, parent: pytest.Collector) -> pytest.Collector | None:
+    root = pathlib.Path(__file__).parent
+    if file_path != root / "README.md" and not file_path.is_relative_to(root / "docs"):
+        return None
     if (
         file_path.parent.name == "integrations"
         and file_path.name not in _FRAMEWORK_INDEPENDENT_INTEGRATION_PAGES

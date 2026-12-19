@@ -19,7 +19,7 @@
 /* Centered project lockup hero on the docs home page */
 .mp-hero {
   text-align: center;
-  margin: 1.5rem 0 2.5rem;
+  margin: .5rem 0 1rem;
 }
 .mp-hero .mp-lockup {
   margin: 0;
@@ -27,7 +27,7 @@
   line-height: 0;
 }
 .mp-hero .mp-logo {
-  max-width: 420px;
+  max-width: 240px;
   width: 70%;
   height: auto;
 }

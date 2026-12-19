@@ -101,8 +101,6 @@ theme:
     - content.action.edit
     - content.action.view
     - navigation.footer
-    - navigation.sections
-    - navigation.expand
     - navigation.top
     - navigation.instant
     - header.autohide
