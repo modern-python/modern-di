@@ -44,6 +44,7 @@ dev = [
     "pytest-repeat",
     "pytest-benchmark",
     "sybil",
+    "that-depends==4.4.0",
 ]
 lint = [
     "ruff",

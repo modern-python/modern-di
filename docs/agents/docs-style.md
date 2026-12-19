@@ -63,7 +63,9 @@ not ban the English words: an example class may be a `UserService`, and an appli
 ## Code samples run
 
 `just test-docs` runs every `python` block in the site, page by page, with each page's blocks
-sharing one namespace in order. `conftest.py` excludes `migration/`. The framework pages under
+sharing one namespace in order. `conftest.py` excludes the version migration pages and the
+dependency-injector migration. The that-depends migration runs with the other docs examples.
+The framework pages under
 `integrations/` run only in `just test-docs-integrations`, which runs every page with every
 `modern-di-<page>` package installed and modern-di pinned to the checkout; a package the docs import
 that no integration depends on goes in `docs_integration_extras` in the `justfile`. A block that
