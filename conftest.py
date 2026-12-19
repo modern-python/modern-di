@@ -28,6 +28,7 @@ _UNINSTALLED_PACKAGES = frozenset(
         "fastapi",
         "faststream",
         "litestar",
+        "modern_di_fastapi",
         "modern_di_litestar",
         "modern_di_pytest",
         "pydantic_ai",
@@ -40,7 +41,8 @@ _UNINSTALLED_PACKAGES = frozenset(
 _EXCLUDED_PAGES = (
     "adr/*",
     "agents/*",
-    "migration/*",
+    "migration/to-*.md",
+    "migration/from-dependency-injector.md",
 )
 
 _FRAMEWORK_INDEPENDENT_INTEGRATION_PAGES = frozenset({"writing-integrations.md"})
