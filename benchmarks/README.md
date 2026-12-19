@@ -1,7 +1,7 @@
 # Benchmarks
 
-There are two tiers, and they share one scenario vocabulary. Numbers here are guidance, not
-published claims; result files are generated artifacts and are never committed.
+There are two tiers, and they share one scenario vocabulary. Guard-tier results are local artifacts. Published comparative runs are archived under
+`benchmarks/comparative/results/`.
 
 ## Guard tier (`benchmarks/`, zero external deps)
 
@@ -115,141 +115,79 @@ container, cached value), not the GIL. First-resolve also serializes on the doub
 creation lock. Read the thread-count trend, not the absolute numbers: throughput benches are
 noisy, and guard-bench is non-gating.
 
-## Comparative tier (`benchmarks/comparative/`, isolated project)
+## Comparative tier
 
-modern-di vs dishka, that-depends, dependency-injector, wireup on the same
-graph shape. Local-only (`just bench-compare`); never in CI. Deps are pinned in
-`benchmarks/comparative/pyproject.toml`; the env is git-ignored.
+The isolated project in `benchmarks/comparative/` pins released packages and the benchmark
+runner in its own lockfile. It compares modern-di, Dishka, dependency-injector, wireup and
+that-depends. Published results cover synchronous resolution and sequential request work.
 
-| ID | Scenario | Guard equiv |
-|----|----------|-------------|
-| C1 | Transient resolve, single dep | G1 |
-| C2 | Singleton resolve, warm | G2 |
-| C3 | Deep chain, depth 6 | G3 |
-| C4 | Request lifecycle: enter request scope -> sync-init resolve -> async-finalize on exit | G7 |
-| C5 | Cold build + first resolve, depth 6 | G8 |
-| C6 | Context: per-request runtime value by type + app dep | G9 |
+| ID | Scenario |
+|---|---|
+| C1 | Transient resolve with one dependency |
+| C2 | Warm singleton lookup |
+| C3 | Uncached chain of six objects |
+| C4 | Scope entry, cached connection resolution and async cleanup |
+| C5 | Fresh six-node graph registration, initialization and first resolve |
+| C6 | Request context value plus a shared application dependency |
+| C7 | Checkout graph with two application singletons, a request resource and three transient objects |
 
-### Per-framework idiomatic mapping
+C1-C3 use the supported lookup API for each library. modern-di runs both by-type and
+by-reference variants. C4 and C6 use modern-di's by-reference API. C7 uses its by-type API.
+The C7 subject classes are shared in `comparative/graph.py`: two repositories depend on
+one unit of work, which uses a shared client and settings. The checkout receives both
+repositories and settings. Each timed request creates a fresh resource, resolves the
+checkout and closes the resource. Assertions verify sharing, isolation and cleanup.
+The dependency-injector C4 and C7 scenarios reset a resource on the same container sequentially.
 
-Each framework uses its own natural request-scope and resource-teardown idiom, without
-modern-di's scope names forced onto it. C1-C3 are synchronous resolves for every framework, and
-modern-di runs them in two variants: by-reference (`resolve_provider`) and by-type (`resolve`).
-dishka and wireup expose only by-type lookup; that-depends and dependency-injector only
-by-reference. Each published row therefore compares one modern-di variant against the rivals
-whose API matches it, since a single modern-di column would be unfair to one half of the set.
-By-type resolution adds a fixed dict-lookup cost of roughly 40 ns on top of `resolve_provider`.
-That is small in absolute terms, and the percentage it represents depends on the baseline, so it
-is not a framework constant. C4 is not sync-vs-sync: modern-di resolves synchronously under an
-async finalizer, while dishka / that-depends / dependency-injector / wireup all force an
-awaited resolve. C4 therefore measures the whole request lifecycle instead of an isolated
-resolve, and is timed as a batch of K=100 cycles per loop entry.
+### Cold initialization
 
-| Framework (pin) | C1 transient | C2 singleton | C4 scoped + async teardown | C4 resolve |
-|-----------------|--------------|--------------|----------------------------|------------|
-| modern-di | `Factory` (uncached) | `Factory(cache=True)` | REQUEST `Factory(cache=CacheSettings(finalizer=async))`, `await close_async()` | **sync** |
-| dishka 1.10.1 | `provide(cache=False)` | `provide` (cache default) | async-gen `@provide(REQUEST)`, `async with container()` | await |
-| that-depends 4.2.0 | `Factory` | `Singleton` | async-gen `ContextResource`, `container_context` | await |
-| dependency-injector 4.49.1 | `Factory` | `Singleton` | async-gen `Resource`, `init/shutdown_resources` | await |
-| wireup 2.12.1 | `injectable(transient)` + scope | `injectable` (singleton default) | async-gen `injectable(scoped)`, async container | await |
+C5 creates a fresh graph in a warmed Python process and excludes imports. It includes fresh provider declaration or registration, graph
+construction and the first resolution. modern-di calls `validate()`; Dishka and wireup
+validate during container construction. dependency-injector and that-depends use their
+usual initialization without equivalent full graph validation.
 
-The published scenarios (C1-C4, C6) use a fixed timing shape. pytest-benchmark auto-calibrates
-`iterations` per benchmark per run, which in practice left some cells at `iterations=1`, with
-each median carrying a whole per-round timer pair and snapped to the platform timer's ~42 ns
-grid. Other cells ran at 20-100 and amortized both away. A published ratio must not divide a
-grid-snapped number by an unsnapped one, so C1-C4 and C6 use `benchmark.pedantic` at a shape
-pinned identically in all five files: C1-C3 and C6 at `rounds=200, iterations=1000`, C4 at
-`rounds=100, iterations=3` (C4's callable is already a batch of `K = 100` cycles, so a few
-iterations put the timer pair below 0.01% of the cell). `warmup_rounds=1` replaces the warm-up
-that calibration used to provide; every other setup stays outside the timed call exactly as
-before. (C6's later promotion did change what its timed call contains; see its caveat below.)
-`tests/test_bench_report.py` parses the five files and fails if a published scenario drops off
-the pinned shape or the numbers drift apart. C5 is not published on the page and stays on
-auto-calibration.
+| Framework | Timed operations |
+|---|---|
+| modern-di | Declare Group with six factories, create Container, validate, resolve |
+| Dishka | Create Provider, register six factories, make_container, get |
+| dependency-injector | Declare six providers in a DeclarativeContainer class, instantiate, call provider |
+| that-depends | Create six linked Factory providers, resolve_sync |
+| wireup | create_sync_container from six decorated classes, enter scope, get, exit scope |
 
-Levelling this axis moved published cells in both directions, and by uneven amounts. Cells that
-had been at `iterations=1` shed anywhere from ~10 ns (dependency-injector C1) to ~50 ns (dishka
-C1, C3), and one cell, modern-di's by-reference C3, rose by ~12 ns. Because dishka shed
-proportionally more than modern-di did, modern-di's C1 and C3 ratios against dishka got worse.
-Of the sixteen ratio cells published at the time, eight moved against modern-di, seven moved for
-it and one was unchanged. (C6 was promoted later, so the table now carries twenty.)
-C4's estimator also shifted. A round is now the mean of `iterations` batches, so a right-skewed
-distribution reports nearer its mean. modern-di's C4 mean was 24% above its median at
-`iterations=1`, and its published per-request figure rose accordingly. The mean itself did not
-move (245.9 us before, 248.0 us after on the same machine), so the estimator changed and the
-measured work did not.
+that-depends has no separate container construction; its class-based registry normally
+holds the providers from import. Wireup's decorators are applied before timing, with graph
+registration and compilation inside container creation. These boundaries differ, so C5
+publishes absolute times without speed ratios.
 
-Thread-safety configuration differs, and each framework runs at its default. dishka's
-`make_container` defaults to `lock_factory=<class '_thread.lock'>`, so every `get()` in C1-C3
-acquires a lock; `make_async_container` defaults to `asyncio.Lock`. modern-di's cached-read path
-is lock-free by design (see `docs/introduction/design-decisions.md`), and its creation lock is
-double-checked. Running every framework at its default gives the comparison a user gets out of
-the box. A dishka user targeting single-threaded work can pass `lock_factory=None`, though, and
-that would move dishka's C1-C3 cells. This README discloses the axis instead of normalizing it
-away.
+### Timing
 
-Caveat: C4 is not sync-vs-sync. modern-di is the only framework that resolves the connection
-synchronously while finalizing asynchronously; the other four force an awaited resolve once the
-finalizer is async. C4 therefore measures the whole request lifecycle (enter scope -> resolve ->
-async finalize) as wall-clock under a shared event loop, not an isolated resolve. C1-C3 are true
-synchronous resolves for every framework. wireup's transient/scoped resolves require an active
-scope, entered once in setup so C1/C3 time only `scope.get`.
+Each suite run uses pytest-benchmark's pedantic mode with identical rounds and iterations
+for every framework in a scenario. C1-C3, C6 and C7 run 200 rounds of 1,000 calls.
+C4 runs 100 rounds of three batches, each batch containing 100 requests in one event-loop
+entry. C5 runs 100 rounds of ten fresh initializations. Every scenario has one warmup round.
+The report uses a median of each run's per-round means, then the median across five
+independent pytest invocations. It reports the interquartile range (IQR) relative to the
+median. For ratios, it divides within each run before reducing the paired ratios.
 
-### C5 cold and C6 context idioms
-
-| Framework | C5 cold (build + first resolve) | C6 context (request value by type + app dep) |
-|-----------|---------------------------------|----------------------------------------------|
-| modern-di | `Container(groups=[...]) + resolve` | `ContextProvider` + `build_child(context=)` |
-| dishka | `Provider + provide×6 + make_container + get` | `from_context` + `container(context=)` |
-| that-depends | rebuild 6 `Factory` + `resolve_sync` | `fetch_context_item_by_type` + `container_context(global_context=)` |
-| dependency-injector | `ChainContainer() + c0()` | `providers.Dependency` + `.override()` |
-| wireup | `create_sync_container + enter_scope + get` | `enter_scope({RequestObj: value})`, registered placeholder |
-
-Caveat: C5 is not one axis. The frameworks front-load wiring at different points, so "cold"
-measures different things and the cells are not comparable one-to-one. modern-di, dishka and
-wireup time a real per-container build (dishka builds the graph; wireup `exec`-codegens a factory
-per provider). dependency-injector's number is ~98% provider-graph deepcopy on instantiation,
-not resolution. that-depends wires at import and has no per-call build, so its
-cell is a `Factory`-reconstruction analog (6× `Factory.__init__` + resolve) and not a container
-build. dishka's cell also includes per-call provider registration, `Provider(scope=...)` plus six
-`provide()` calls, measured at 121.3us of its 908.1us (13%). modern-di hoists that work to import
-time in the `ChainGroup` class body, so the two build cells are close but not strictly
-like-for-like. The fair comparison is modern-di against the build-time codegen frameworks
-(dishka/wireup), where staying `exec`-free wins by a wide margin. C5 runs with validation off
-(modern-di never validates unless `validate()` is called explicitly, dishka
-`skip_validation=True`) so it isolates build+compile.
-
-Caveat: C6 is sync for all five, so unlike C4 it is a clean sync-vs-sync comparison, timing the
-per-request "supply value + resolve" cycle. It is published against all four rivals in one table,
-for the same reason as C4: modern-di resolves by reference throughout the body and has no by-type
-C6 variant, so a split would leave that half mixed-basis. The rivals do line up with the C1-C3
-grouping here. that-depends resolves its C6 handler by reference, as it does on C1-C3; only the
-supply of the request value is type-keyed, and the tables do not split on that axis.
-
-modern-di's C6 body was corrected in two ways when it was published, and the two corrections pull
-against each other. It calls no `open()`, because a freshly built child is already open as of
-3.1, so timing one charged a redundant lock acquire (81 ns, ~6% of the cell) with no counterpart
-in any rival body. It now does close the child, because all four rivals exit a scope inside their
-timed bodies and this one did not. That teardown is ~110 ns, larger than the `open()` removed, so
-on net the correction moved modern-di's C6 cells against it. Two structural notes:
-dependency-injector injects by reference (`providers.Dependency` + `.override()`), not by type,
-which makes it a structural analog and not an equivalent. wireup requires the runtime type to be
-registered as a scoped injectable with a raising placeholder factory (its own integration idiom),
-and the value is then supplied via `enter_scope`.
-
-There is no comparative `validate()` row. `validate()` (G10/G11 in the guard tier) has
-no comparative equivalent: dependency-injector and that-depends run no build-time
-graph-validation pass, and for dishka and wireup validation is folded inside
-`make_container` / `create_sync_container` with no isolation seam (and their C5
-cold build already includes it). A cross-framework "validation cost" row would be
-n/a for two frameworks and redundant for the others, so it is omitted.
+C4 finalizers only set a closed flag, with no scheduler yield or external I/O.
+Dishka, that-depends, wireup and dependency-injector await resource resolution and cleanup.
+modern-di resolves synchronously and awaits cleanup. The batch includes event-loop
+entry overhead. C6 handlers are transient, with a shared application dependency.
+Each library uses its default locking configuration.
 
 ## Running
 
-- `just bench` — guard tier (this repo's env).
-- `just bench-compare` — comparative tier (isolated env; first run resolves deps).
-- `just bench-report [runs]` — runs the comparative tier `runs` times (default 5) and prints the
-  markdown tables published in `docs/introduction/performance.md`: an "At a glance" summary, then
-  the ratio tables. The published tables come from this command and are never assembled by hand.
-  C4 is timed as a batch of K=100 request cycles per event-loop entry; the report divides by K so
-  the published cell is per request.
+- `just bench` runs the guard tier.
+- `just bench-compare` runs the comparative tier.
+- `just bench-report [runs]` prints comparative tables.
+
+To retain evidence and regenerate the chart:
+
+```bash
+uv run --no-sync python benchmarks/report.py --runs 5 --json-dir /tmp/di-runs
+uv run --no-sync python benchmarks/report.py --from-json /tmp/di-runs/run-*.json
+uv run --no-sync python -m benchmarks.comparative.chart --output /tmp/latency.svg /tmp/di-runs/run-*.json
+```
+
+See the [Performance](../docs/introduction/performance.md) page for the published results
+and limitations.

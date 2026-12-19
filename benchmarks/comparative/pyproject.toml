@@ -3,20 +3,17 @@ name = "modern-di-benchmarks-comparative"
 version = "0"
 requires-python = ">=3.11"
 dependencies = [
-    "modern-di",
-    "pytest",
-    "pytest-benchmark",
+    "modern-di==4.3.2",
+    "pytest==9.1.1",
+    "pytest-benchmark==5.3.0",
     "dishka==1.10.1",
-    "that-depends==4.2.0",
+    "that-depends==4.4.0",
     "dependency-injector==4.49.1",
-    "wireup==2.12.1",
+    "wireup==2.14.0",
 ]
 
 [tool.uv]
 package = false
-
-[tool.uv.sources]
-modern-di = { path = "../..", editable = true }
 
 [tool.pytest.ini_options]
 addopts = ""

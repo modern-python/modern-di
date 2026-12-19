@@ -4,14 +4,9 @@ The tables are generated, never hand-assembled: `main()` runs the comparative su
 its isolated environment and `build_table()` reduces the runs to markdown. Split so the reduction
 is unit-testable without running a benchmark (see tests/test_bench_report.py).
 
-Four tables, because no single rival set fits every scenario: dishka and wireup expose only
-by-type lookup, that-depends and dependency-injector only by-reference. Each C1-C3 table compares
-one modern-di variant against the rivals whose API matches it, so no published cell is ever n/a.
-C4 and C6 do not split this way: modern-di resolves by reference throughout both bodies, so those
-tables compare it against all four rivals regardless of which lookup API they natively expose.
-C6 is one table for C4's reason alone: modern-di has no by-type C6 variant, so a split would leave
-that half mixed-basis. The rivals do line up with the C1-C3 grouping here — that-depends resolves
-its C6 handler by reference, as it does on C1-C3.
+C1-C3 match modern-di's lookup API to each rival. C4 and C6 use by-reference resolution,
+and C7 uses by-type resolution. C5 reports absolute initialization times separately because
+the frameworks have different startup boundaries.
 
 Ratios are **paired per run**: one run measures both sides under the same machine state, so the
 published statistic is the median of the per-run ratios, not a ratio of two independently-reduced
@@ -97,6 +92,11 @@ TABLES = (
         "Per-request context",
         BY_REFERENCE + BY_TYPE,
         (Row("C6 context", "c6_context", "c6_context"),),
+    ),
+    Table(
+        "Checkout graph",
+        BY_REFERENCE + BY_TYPE,
+        (Row("C7 checkout", "c7_checkout", "c7_checkout"),),
     ),
 )
 
@@ -234,23 +234,44 @@ def _render(table: Table, parsed: list[dict[tuple[str, str], float]]) -> str:
     return "\n".join(lines)
 
 
+def _render_cold(parsed: list[dict[tuple[str, str], float]]) -> str:
+    lines = [
+        "### Cold initialization",
+        "",
+        "| Framework | C5 build and first resolve | IQR / median |",
+        "|---|---:|---:|",
+    ]
+    for framework in FRAMEWORKS:
+        cell = _reduce_cell(parsed, ("c5_cold_first_resolve", framework))
+        if cell is not None:
+            spread = "n/a" if cell.iqr_pct is None else f"{cell.iqr_pct:.1f}%"
+            lines.append(f"| {framework.replace('_', '-')} | {_format_time(cell.median)} | {spread} |")
+    return "\n".join(lines)
+
+
 def build_table(runs: list[dict]) -> str:
     """Render every published markdown table from N raw pytest-benchmark payloads."""
     parsed = [parse_run(run) for run in runs]
-    return "\n\n".join([_render_summary(parsed), *(_render(table, parsed) for table in TABLES)])
+    return "\n\n".join([_render_summary(parsed), *(_render(table, parsed) for table in TABLES), _render_cold(parsed)])
 
 
 def main() -> None:
     """Run the comparative suite N times and print the published table."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5, help="how many full suite runs to reduce")
+    parser.add_argument("--python", default="3.14.7", help="Python version for the comparative environment")
     parser.add_argument(
         "--json-dir",
         type=pathlib.Path,
         default=None,
         help="keep the raw per-run pytest-benchmark JSON here (default: a temp dir, discarded)",
     )
+    parser.add_argument("--from-json", type=pathlib.Path, nargs="+", help="regenerate from saved runs")
     args = parser.parse_args()
+
+    if args.from_json:
+        print(build_table([json.loads(path.read_text()) for path in args.from_json]))  # noqa: T201
+        return
 
     runs: list[dict] = []
     with contextlib.ExitStack() as stack:
@@ -264,6 +285,9 @@ def main() -> None:
                     "run",
                     "--project",
                     "benchmarks/comparative",
+                    "--locked",
+                    "--python",
+                    args.python,
                     "pytest",
                     "benchmarks/comparative/",
                     "--benchmark-only",

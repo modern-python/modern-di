@@ -72,9 +72,9 @@ bench:
     uv run --no-sync pytest benchmarks/ --ignore=benchmarks/comparative --benchmark-only
 
 # Comparative cross-framework benchmarks (isolated env: dishka, that-depends,
-# dependency-injector, wireup + editable modern-di). First run resolves deps.
+# dependency-injector, wireup + published modern-di). Uses the comparative lockfile.
 bench-compare:
-    uv run --project benchmarks/comparative pytest benchmarks/comparative/ --benchmark-only
+    uv run --locked --project benchmarks/comparative pytest benchmarks/comparative/ --benchmark-only
 
 # Run the comparative tier N times and print the published markdown ratio table.
 # This is what generates the table in docs/introduction/performance.md — never hand-assemble it.

@@ -18,6 +18,8 @@ _ROUNDS = 200
 _ITERATIONS = 1000
 _C4_ROUNDS = 100
 _C4_ITERATIONS = 3
+_C5_ROUNDS = 100
+_C5_ITERATIONS = 10
 
 
 class Dep:
@@ -131,10 +133,10 @@ def test_c5_cold_first_resolve_dishka(benchmark):
         p = Provider(scope=Scope.APP)
         for cls in (C0, C1, C2, C3, C4, C5):
             p.provide(cls, cache=False)
-        container = make_container(p, skip_validation=True)  # align with modern-di: never validates implicitly
+        container = make_container(p)
         return container.get(C0)
 
-    result = benchmark(_cold)
+    result = benchmark.pedantic(_cold, rounds=_C5_ROUNDS, iterations=_C5_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, C0)
 
 
@@ -159,7 +161,7 @@ class _AppProvider(Provider):
 
 class _ReqProvider(Provider):
     req = from_context(RequestObj, scope=Scope.REQUEST)
-    handler = provide(Handler, scope=Scope.REQUEST)
+    handler = provide(Handler, scope=Scope.REQUEST, cache=False)
 
 
 def test_c6_context_dishka(benchmark):
@@ -175,3 +177,24 @@ def test_c6_context_dishka(benchmark):
         container.close()
     assert isinstance(result, Handler)
     assert isinstance(result.req, RequestObj)
+
+
+def test_c7_checkout_dishka(benchmark):
+    from graph import Checkout, Client, Inventory, Orders, Settings, check_graph, unit_of_work
+
+    p = Provider()
+    for cls in (Settings, Client):
+        p.provide(cls, scope=Scope.APP)
+    p.provide(unit_of_work, scope=Scope.REQUEST)
+    for cls in (Orders, Inventory, Checkout):
+        p.provide(cls, scope=Scope.REQUEST, cache=False)
+    app = make_container(p)
+
+    def one():
+        with app() as req:
+            return req.get(Checkout)
+
+    first = one()
+    second = benchmark.pedantic(one, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
+    check_graph(first, second)
+    app.close()

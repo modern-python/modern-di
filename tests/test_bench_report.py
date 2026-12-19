@@ -10,11 +10,10 @@ from benchmarks.report import build_table, parse_run
 
 _COMPARATIVE = pathlib.Path(__file__).resolve().parent.parent / "benchmarks" / "comparative"
 _BATCH_LITERAL = re.compile(r"^_BATCH\s*=\s*(\d+)$", re.MULTILINE)
-# Derived from the generator, never hand-listed: a scenario is "published" exactly when a table
-# publishes it, so adding a table cannot leave this contract silently scoped to the old set.
+# C5 is published separately as absolute times; all other scenarios come from the ratio tables.
 _PUBLISHED_SCENARIOS = frozenset(
     key.split("_")[0] for table in report.TABLES for row in table.rows for key in (row.modern_di_key, row.rival_key)
-)
+) | {"c5"}
 _PUBLISHED = re.compile(rf"^test_(?:{'|'.join(sorted(_PUBLISHED_SCENARIOS))})_")
 
 
@@ -227,17 +226,20 @@ def test_every_published_scenario_pins_the_same_rounds_and_iterations() -> None:
     # 2. C1-C3 share one shape and C4 another, consistently, in every file.
     for name, shape in shapes.items():
         for test, constants in shape.items():
-            expected = ("_C4_ROUNDS", "_C4_ITERATIONS") if test.startswith("test_c4_") else ("_ROUNDS", "_ITERATIONS")
+            scenario = test.split("_")[1]
+            prefix = {"c4": "_C4", "c5": "_C5"}.get(scenario, "")
+            expected = (f"{prefix}_ROUNDS", f"{prefix}_ITERATIONS")
             assert constants == expected, f"{name}::{test}"
 
     # 3. Those constants hold identical values across all five frameworks, and no cell runs at
     #    iterations=1 (which is the state that puts a cell on the timer grid in the first place).
-    keys = ("_ROUNDS", "_ITERATIONS", "_C4_ROUNDS", "_C4_ITERATIONS")
+    keys = ("_ROUNDS", "_ITERATIONS", "_C4_ROUNDS", "_C4_ITERATIONS", "_C5_ROUNDS", "_C5_ITERATIONS")
     values = {name: {key: _module_constants(tree)[key] for key in keys} for name, tree in trees.items()}
     reference = values["test_modern_di.py"]
     assert values == dict.fromkeys(values, reference)
     assert reference["_ITERATIONS"] > 1
     assert reference["_C4_ITERATIONS"] > 1
+    assert reference["_C5_ITERATIONS"] > 1
 
 
 def test_build_table_shows_across_run_iqr_percent_on_modern_di_cell() -> None:
@@ -298,9 +300,9 @@ def test_build_table_single_run_has_no_iqr_annotation_or_footnote() -> None:
 
 def test_published_scenarios_are_exactly_the_ones_the_tables_publish() -> None:
     # Pins the derivation itself: if a table is added or dropped, this is the line that says so.
-    assert {"c1", "c2", "c3", "c4", "c6"} == _PUBLISHED_SCENARIOS
+    assert {"c1", "c2", "c3", "c4", "c5", "c6", "c7"} == _PUBLISHED_SCENARIOS
     assert _PUBLISHED.match("test_c6_context_modern_di")
-    assert not _PUBLISHED.match("test_c5_cold_first_resolve_modern_di")
+    assert _PUBLISHED.match("test_c5_cold_first_resolve_modern_di")
 
 
 def test_build_table_publishes_c6_per_request_undivided() -> None:
@@ -348,4 +350,22 @@ def test_build_table_summary_rounds_the_unrounded_ratio() -> None:
     )
     assert _section(build_table([run]), "At a glance") == [
         ["C6 context", "51x faster", "level", "level", "1.1x faster"]
+    ]
+
+
+def test_cold_initialization_reports_absolute_times() -> None:
+    run = _run(
+        test_c5_cold_first_resolve_modern_di=20e-6,
+        test_c5_cold_first_resolve_dishka=100e-6,
+    )
+    table = build_table([run])
+    assert "| modern-di | 20.00 µs | n/a |" in table
+    assert "| dishka | 100.00 µs | n/a |" in table
+    assert "C5" not in table.split("### By-reference resolution")[0]
+
+
+def test_checkout_graph_reports_per_request() -> None:
+    run = _run(test_c7_checkout_modern_di=5e-6, test_c7_checkout_dishka=10e-6)
+    assert _section(build_table([run]), "Checkout graph") == [
+        ["C7 checkout", "5.00 µs", "n/a", "n/a", "10.00 µs (**0.50**)", "n/a"]
     ]

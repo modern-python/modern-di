@@ -1,5 +1,5 @@
 # ruff: noqa: ANN001, ANN201
-"""Comparative tier — wireup (2.12.1).
+"""Comparative tier — wireup (2.14.0).
 
 C1/C3 (transient) require an active scope; it is entered once in setup so only
 resolution is timed. C2 (singleton, wireup's default) resolves from the root.
@@ -19,6 +19,8 @@ _ROUNDS = 200
 _ITERATIONS = 1000
 _C4_ROUNDS = 100
 _C4_ITERATIONS = 3
+_C5_ROUNDS = 100
+_C5_ITERATIONS = 10
 
 
 @wireup.injectable(lifetime="transient")
@@ -89,7 +91,6 @@ async def connection_factory() -> AsyncIterator[Connection]:
     try:
         yield conn
     finally:
-        await asyncio.sleep(0)
         conn.closed = True
 
 
@@ -147,7 +148,7 @@ def test_c5_cold_first_resolve_wireup(benchmark):
         with container.enter_scope() as scope:
             return scope.get(C0)
 
-    result = benchmark(_cold)
+    result = benchmark.pedantic(_cold, rounds=_C5_ROUNDS, iterations=_C5_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, C0)
 
 
@@ -169,7 +170,7 @@ class CtxSettings:
     pass
 
 
-@wireup.injectable(lifetime="scoped")
+@wireup.injectable(lifetime="transient")
 class CtxHandler:
     def __init__(self, req: RequestObj, settings: CtxSettings) -> None:
         self.req = req
@@ -186,3 +187,22 @@ def test_c6_context_wireup(benchmark):
     result = benchmark.pedantic(_one_request, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, CtxHandler)
     assert isinstance(result.req, RequestObj)
+
+
+def test_c7_checkout_wireup(benchmark):
+    from graph import Checkout, Client, Inventory, Orders, Settings, check_graph, unit_of_work
+
+    app = wireup.create_sync_container(injectables=[
+        wireup.injectable(Settings),
+        wireup.injectable(Client),
+        wireup.injectable(lifetime="scoped")(unit_of_work),
+        *(wireup.injectable(lifetime="transient")(cls) for cls in (Orders, Inventory, Checkout)),
+    ])
+
+    def one():
+        with app.enter_scope() as req:
+            return req.get(Checkout)
+
+    first = one()
+    second = benchmark.pedantic(one, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
+    check_graph(first, second)
