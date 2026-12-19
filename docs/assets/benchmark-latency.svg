@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 910" role="img" aria-labelledby="title description">
+<title id="title">Dependency injection latency</title>
+<desc id="description">Four horizontal bar charts showing median latency. Shorter is faster. Exact values appear in the tables on the performance page.</desc>
+<rect width="640" height="910" rx="8" fill="#ffffff"/>
+<g font-family="system-ui, sans-serif" fill="#172334">
+<text x="20" y="28" font-size="15" font-weight="600">Median latency · shorter is faster</text>
+<text x="20" y="55" font-size="17" font-weight="700">Warm singleton (C2)</text>
+<text x="20" y="86" font-size="13">modern-di (reference)</text>
+<rect x="194" y="73" width="203.92" height="15" rx="2" fill="#1768ac"/>
+<text x="535" y="86" font-size="13">146 ns</text>
+<text x="20" y="115" font-size="13">modern-di (type)</text>
+<rect x="194" y="102" width="196.00" height="15" rx="2" fill="#1768ac"/>
+<text x="535" y="115" font-size="13">140 ns</text>
+<text x="20" y="144" font-size="13">dependency-injector</text>
+<rect x="194" y="131" width="92.47" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="144" font-size="13">66 ns</text>
+<text x="20" y="173" font-size="13">that-depends</text>
+<rect x="194" y="160" width="119.48" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="173" font-size="13">86 ns</text>
+<text x="20" y="202" font-size="13">dishka</text>
+<rect x="194" y="189" width="330.00" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="202" font-size="13">236 ns</text>
+<text x="20" y="231" font-size="13">wireup</text>
+<rect x="194" y="218" width="141.07" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="231" font-size="13">101 ns</text>
+<text x="20" y="276" font-size="17" font-weight="700">Request with async cleanup (C4)</text>
+<text x="20" y="307" font-size="13">modern-di</text>
+<rect x="194" y="294" width="4.87" height="15" rx="2" fill="#1768ac"/>
+<text x="535" y="307" font-size="13">1.61 µs</text>
+<text x="20" y="336" font-size="13">dependency-injector</text>
+<rect x="194" y="323" width="330.00" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="336" font-size="13">109.16 µs</text>
+<text x="20" y="365" font-size="13">that-depends</text>
+<rect x="194" y="352" width="40.66" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="365" font-size="13">13.45 µs</text>
+<text x="20" y="394" font-size="13">dishka</text>
+<rect x="194" y="381" width="6.37" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="394" font-size="13">2.11 µs</text>
+<text x="20" y="423" font-size="13">wireup</text>
+<rect x="194" y="410" width="6.02" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="423" font-size="13">1.99 µs</text>
+<text x="20" y="468" font-size="17" font-weight="700">Checkout graph (C7)</text>
+<text x="20" y="499" font-size="13">modern-di</text>
+<rect x="194" y="486" width="26.38" height="15" rx="2" fill="#1768ac"/>
+<text x="535" y="499" font-size="13">1.69 µs</text>
+<text x="20" y="528" font-size="13">dependency-injector</text>
+<rect x="194" y="515" width="330.00" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="528" font-size="13">21.20 µs</text>
+<text x="20" y="557" font-size="13">that-depends</text>
+<rect x="194" y="544" width="206.46" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="557" font-size="13">13.26 µs</text>
+<text x="20" y="586" font-size="13">dishka</text>
+<rect x="194" y="573" width="30.46" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="586" font-size="13">1.96 µs</text>
+<text x="20" y="615" font-size="13">wireup</text>
+<rect x="194" y="602" width="28.28" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="615" font-size="13">1.82 µs</text>
+<text x="20" y="660" font-size="17" font-weight="700">Cold initialization (C5)</text>
+<text x="20" y="691" font-size="13">modern-di</text>
+<rect x="194" y="678" width="52.36" height="15" rx="2" fill="#1768ac"/>
+<text x="535" y="691" font-size="13">187.18 µs</text>
+<text x="20" y="720" font-size="13">dependency-injector</text>
+<rect x="194" y="707" width="44.06" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="720" font-size="13">157.51 µs</text>
+<text x="20" y="749" font-size="13">that-depends</text>
+<rect x="194" y="736" width="2.92" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="749" font-size="13">10.44 µs</text>
+<text x="20" y="778" font-size="13">dishka</text>
+<rect x="194" y="765" width="330.00" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="778" font-size="13">1179.71 µs</text>
+<text x="20" y="807" font-size="13">wireup</text>
+<rect x="194" y="794" width="319.49" height="15" rx="2" fill="#8a9db2"/>
+<text x="535" y="807" font-size="13">1142.14 µs</text>
+</g>
+</svg>

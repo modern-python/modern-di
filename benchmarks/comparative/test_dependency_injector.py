@@ -17,6 +17,8 @@ _ROUNDS = 200
 _ITERATIONS = 1000
 _C4_ROUNDS = 100
 _C4_ITERATIONS = 3
+_C5_ROUNDS = 100
+_C5_ITERATIONS = 10
 
 
 class Dep:
@@ -140,16 +142,19 @@ def test_c4_request_lifecycle_dependency_injector(benchmark):
     assert all(conn.closed for conn in result)
 
 
-# --- C5 cold: instantiate a fresh container + first resolve, per call ---------
-# The DeclarativeContainer subclass wires at class definition (import). Per call this instantiates
-# a fresh container (deep-copies the provider graph -- the dominant cost) and resolves; the number
-# is ~98% instance clone, not resolution (see README caveat).
 def test_c5_cold_first_resolve_dependency_injector(benchmark):
     def _cold():
-        container = ChainContainer()
-        return container.c0()
+        class FreshContainer(containers.DeclarativeContainer):
+            c5 = providers.Factory(C5)
+            c4 = providers.Factory(C4, c5=c5)
+            c3 = providers.Factory(C3, c4=c4)
+            c2 = providers.Factory(C2, c3=c3)
+            c1 = providers.Factory(C1, c2=c2)
+            c0 = providers.Factory(C0, c1=c1)
 
-    result = benchmark(_cold)
+        return FreshContainer().c0()
+
+    result = benchmark.pedantic(_cold, rounds=_C5_ROUNDS, iterations=_C5_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, C0)
 
 
@@ -186,3 +191,27 @@ def test_c6_context_dependency_injector(benchmark):
     result = benchmark.pedantic(_one_request, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, Handler)
     assert isinstance(result.request, RequestObj)
+
+
+def test_c7_checkout_dependency_injector(benchmark):
+    from graph import Checkout, Client, Inventory, Orders, Settings, check_graph, unit_of_work
+
+    class CheckoutContainer(containers.DeclarativeContainer):
+        settings = providers.Singleton(Settings)
+        client = providers.Singleton(Client, settings=settings)
+        work = providers.Resource(unit_of_work, client=client)
+        orders = providers.Factory(Orders, work=work)
+        inventory = providers.Factory(Inventory, work=work)
+        checkout = providers.Factory(Checkout, orders=orders, inventory=inventory, settings=settings)
+
+    app = CheckoutContainer()
+
+    def one():
+        try:
+            return app.checkout()
+        finally:
+            app.shutdown_resources()
+
+    first = one()
+    second = benchmark.pedantic(one, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
+    check_graph(first, second)

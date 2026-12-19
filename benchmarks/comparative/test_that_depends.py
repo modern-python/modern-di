@@ -1,5 +1,5 @@
 # ruff: noqa: ANN001, ANN201
-"""Comparative tier — that-depends (4.2.0).
+"""Comparative tier — that-depends (4.4.0).
 
 C1-C3 resolve synchronously via provider.resolve_sync(). C4's async-generator
 ContextResource cannot resolve_sync (raises), so C4 awaits resolve() inside a
@@ -19,6 +19,8 @@ _ROUNDS = 200
 _ITERATIONS = 1000
 _C4_ROUNDS = 100
 _C4_ITERATIONS = 3
+_C5_ROUNDS = 100
+_C5_ITERATIONS = 10
 
 
 class Dep:
@@ -140,10 +142,6 @@ def test_c4_request_lifecycle_that_depends(benchmark):
     assert all(conn.closed for conn in result)
 
 
-# --- C5 cold: rebuild the 6 Factory objects + first resolve, per call ---------
-# that-depends wires at class definition (module import), so a class-level container has no
-# per-call cold step. This rebuilds the Factory chain per call as the closest build+resolve
-# analog; it measures 6x Factory.__init__ + one resolve, NOT a container build (see README caveat).
 def test_c5_cold_first_resolve_that_depends(benchmark):
     def _cold():
         c5 = providers.Factory(C5)
@@ -154,7 +152,7 @@ def test_c5_cold_first_resolve_that_depends(benchmark):
         c0 = providers.Factory(C0, c1=c1.cast)
         return c0.resolve_sync()
 
-    result = benchmark(_cold)
+    result = benchmark.pedantic(_cold, rounds=_C5_ROUNDS, iterations=_C5_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, C0)
 
 
@@ -188,3 +186,27 @@ def test_c6_context_that_depends(benchmark):
     result = benchmark.pedantic(_one_request, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, Handler)
     assert isinstance(result.request_obj, RequestObj)
+
+
+def test_c7_checkout_that_depends(benchmark):
+    from graph import Checkout, Client, Inventory, Orders, Settings, check_graph, unit_of_work
+
+    def scoped_work(client: Client) -> typing.Iterator:
+        yield from unit_of_work(client)
+
+    class CheckoutContainer(BaseContainer):
+        default_scope = ContextScopes.REQUEST
+        settings = providers.Singleton(Settings)
+        client = providers.Singleton(Client, settings=settings.cast)
+        work = providers.ContextResource(scoped_work, client=client.cast)
+        orders = providers.Factory(Orders, work=work.cast)
+        inventory = providers.Factory(Inventory, work=work.cast)
+        checkout = providers.Factory(Checkout, orders=orders.cast, inventory=inventory.cast, settings=settings.cast)
+
+    def one():
+        with container_context(CheckoutContainer, scope=ContextScopes.REQUEST):
+            return CheckoutContainer.checkout.resolve_sync()
+
+    first = one()
+    second = benchmark.pedantic(one, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
+    check_graph(first, second)

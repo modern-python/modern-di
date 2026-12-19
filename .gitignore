@@ -19,6 +19,7 @@ dist/
 .python-version
 .venv
 uv.lock
+!/benchmarks/comparative/uv.lock
 /plan.md
 site/
 .superpowers/

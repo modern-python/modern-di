@@ -21,9 +21,19 @@ container still pays off in a single service, and more as the app grows:
   wiring instead of a parallel copy, and so does code that runs off the request path: startup and
   background tasks.
 
-modern-di adds 1.66 µs to a request cycle on the [benchmark machine](performance.md), and its
-wiring is shared across thirteen frameworks: aiogram, aiohttp, arq, Celery, FastAPI, FastMCP,
+modern-di's wiring is shared across thirteen frameworks: aiogram, aiohttp, arq, Celery, FastAPI, FastMCP,
 FastStream, Flask, gRPC, Litestar, Starlette, taskiq, and Typer.
+
+## Performance
+
+In the December 2026 benchmarks, modern-di 4.3.2 resolved a warm singleton in 140 to 146 ns,
+completed a request with async cleanup in 1.61 µs, and resolved a checkout graph with a
+shared application client and request-scoped unit of work in 1.69 µs. dependency-injector,
+that-depends and wireup had faster warm singleton lookups. The checkout graph took
+1.82 µs with wireup and 1.96 µs with Dishka.
+
+See the [Performance](performance.md) page for all five libraries, cold initialization
+results, measurement spread, and instructions to reproduce the runs.
 
 ## Feature comparison
 
@@ -37,7 +47,6 @@ FastStream, Flask, gRPC, Litestar, Starlette, taskiq, and Typer.
 | First-party pytest integration | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Integrations | 13 frameworks + pytest fixtures | 13 built in + 10 community | wiring works with any framework; `ext` module for Starlette | 10, including Django and FastMCP | FastAPI, FastStream | none bundled; `flask_injector` (same org), `fastapi-injector` (third party) |
 | Typed resolution | ✅ | ✅ | partial (`Provide[...]` is `Any`) | ✅ | ✅ | ✅ |
-| Speed vs modern-di | n/a | [modern-di faster in 4 of 5 scenarios](performance.md#at-a-glance) | [modern-di faster in 4 of 5](performance.md#at-a-glance) | [modern-di faster in 4 of 5](performance.md#at-a-glance) | [modern-di faster in 4 of 5](performance.md#at-a-glance) | not benchmarked |
 | License | MIT | Apache-2.0 | BSD-3 | MIT | MIT | BSD-3 |
 | GitHub stars (2026-10-10) | 66 | 1.3k | 4.9k | 437 | 254 | 1.5k |
 

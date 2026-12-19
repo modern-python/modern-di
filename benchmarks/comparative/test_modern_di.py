@@ -9,7 +9,7 @@ Three fairness rules this file must keep:
   variant is fair to both halves of the rival set, so the table compares each against its match.
 - A container is open from construction (3.1), so no *timed* body of a published scenario calls
   `open()`: it would time a redundant lock acquire against rivals that need a real scope entry.
-  (Unpublished C5 times a cold build and keeps its `open()`, which is part of what it measures.) Per-request work is
+  Per-request work is
   build child -> resolve -> close, and every timed body closes what it opened, because all four
   rivals exit a scope inside theirs.
 - Every published scenario (C1-C4, C6) is timed with `benchmark.pedantic` at a pinned
@@ -35,6 +35,8 @@ _ITERATIONS = 1000
 # timer pair below 0.01% of the cell while keeping enough rounds for a stable median.
 _C4_ROUNDS = 100
 _C4_ITERATIONS = 3
+_C5_ROUNDS = 100
+_C5_ITERATIONS = 10
 
 
 class Dep:
@@ -190,14 +192,21 @@ def test_c4_request_lifecycle_modern_di(benchmark):
     assert all(conn.closed for conn in result)
 
 
-# --- C5 cold: fresh container build + first-resolve compile of the chain -----
 def test_c5_cold_first_resolve_modern_di(benchmark):
     def _cold():
-        c = Container(scope=Scope.APP, groups=[ChainGroup])
-        c.open()
-        return c.resolve_provider(ChainGroup.c0)
+        class FreshGroup(Group):
+            c5 = providers.Factory(C5, scope=Scope.APP)
+            c4 = providers.Factory(C4, scope=Scope.APP)
+            c3 = providers.Factory(C3, scope=Scope.APP)
+            c2 = providers.Factory(C2, scope=Scope.APP)
+            c1 = providers.Factory(C1, scope=Scope.APP)
+            c0 = providers.Factory(C0, scope=Scope.APP)
 
-    result = benchmark(_cold)
+        c = Container(groups=[FreshGroup])
+        c.validate()
+        return c.resolve(C0)
+
+    result = benchmark.pedantic(_cold, rounds=_C5_ROUNDS, iterations=_C5_ITERATIONS, warmup_rounds=1)
     assert isinstance(result, C0)
 
 
@@ -236,3 +245,32 @@ def test_c6_context_modern_di(benchmark):
     assert isinstance(result, Handler)
     assert isinstance(result.req, RequestObj)
     assert isinstance(result.dep, AppDep)
+
+
+def test_c7_checkout_modern_di(benchmark):
+    from graph import Checkout, Client, Inventory, Orders, Settings, UnitOfWork, check_graph
+
+    def close(work: UnitOfWork) -> None:
+        work.closed = True
+
+    class CheckoutGroup(Group):
+        settings = providers.Factory(Settings, scope=Scope.APP, cache=True)
+        client = providers.Factory(Client, scope=Scope.APP, cache=True)
+        work = providers.Factory(UnitOfWork, scope=Scope.REQUEST, cache=providers.CacheSettings(finalizer=close))
+        orders = providers.Factory(Orders, scope=Scope.REQUEST)
+        inventory = providers.Factory(Inventory, scope=Scope.REQUEST)
+        checkout = providers.Factory(Checkout, scope=Scope.REQUEST)
+
+    app = Container(groups=[CheckoutGroup])
+
+    def one():
+        req = app.build_child_container(scope=Scope.REQUEST)
+        try:
+            return req.resolve(Checkout)
+        finally:
+            req.close_sync()
+
+    first = one()
+    second = benchmark.pedantic(one, rounds=_ROUNDS, iterations=_ITERATIONS, warmup_rounds=1)
+    check_graph(first, second)
+    app.close_sync()
